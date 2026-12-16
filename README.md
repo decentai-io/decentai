@@ -1,36 +1,51 @@
 # DecentAI
 
-DecentAI is an agentic AI platform you run yourself: on your own computer, on a server, in your data centre or in
-your cloud. This repository is where it is released. It holds releases and documentation, and no source.
+DecentAI is an agentic AI platform you run yourself: on a server, in your data centre or in your cloud. People ask
+an assistant for work in plain words, in sessions; the assistant does it through agents, each of which declares in
+advance what it may do, is checked at every call, and is recorded.
 
-**[The latest release](https://github.com/decentai-io/decentai/releases/latest)**
+This repository holds no source. It is where DecentAI's releases are described.
 
-## One release, every way of running it
+## Installing it
 
-Every release is the same two things, whatever runs it:
+On a Linux machine (x86_64 or arm64, 8 GB of memory or more), with a domain that points at it:
 
-- **The images**, public and compiled, at `ghcr.io/decentai-io`: the engine's (`decentai-api-server`,
-  `decentai-ai-runtime`, `decentai-issuer`, `decentai-sandbox`), the web client's (`decentai-web-client`), and the
-  third-party ones the engine runs, copied in with their digests unchanged (`mongo`, `caddy`). Everything is pulled
-  from this one registry. The engine's images are signed with [cosign](https://docs.sigstore.dev/) by the release
-  workflow that built them.
-- **The release files**, attached to each release here:
+```sh
+curl -fsSL https://decentai.io/install.sh | sudo sh
+sudo decentai install --domain ai.example.com --email you@example.com
+```
 
-| File | |
+That makes a whole deployment on the machine: its own two roots, a database, a registrar, an api node, a runtime,
+a sandbox and an edge, a root user for your email, and the way in at your domain. The roots' private keys are handed
+to you, encrypted under a passphrase of yours, and deleted from the machine. More machines join with one line each,
+from a join text or from your cloud's secret store.
+
+**[The install guide](https://decentai.io/install)**: one machine, more machines, AWS, Azure and Google Cloud, a
+machine behind a router, and every setting of each kind of node.
+
+## What a release is
+
+| | |
 |---|---|
-| `decentai-X.Y.Z.tar.gz` | the deploy bundle: the Compose files, the settings' template, `setup.py` and the sandbox's profiles |
-| `images.json` | every image the release runs, by digest |
-| `SHA256SUMS` | the checksums of the two above |
+| `ghcr.io/decentai-io/decentai:X.Y.Z` | the one image, for Intel and AMD (`linux/amd64`) and ARM (`linux/arm64`). It holds every kind of node (registrar, api node, runtime, sandbox, edge), the `decentai` command, and the web app's files. Its code is compiled: it holds no source. It is signed with [cosign](https://docs.sigstore.dev/), keyless, by the workflow that built it. |
+| `https://decentai.io/install.sh` | prepares a Linux machine, fetches the image of the version it names, and puts the `decentai` command there |
+| `ghcr.io/decentai-io/relay` | a relay, for a node that nothing can connect to: open source, [decentai-relay](https://github.com/decentai-io/decentai-relay) |
 
-## Running it
+## The apps
 
-- **On a server**, a private data centre's or a cloud's: download the bundle of the latest release, then
-  `python3 deploy/setup/setup.py --domain ai.example.com` (the release notes give the exact commands).
-- **On your own computer**: the DecentAI desktop app, for Windows and macOS, is attached to releases once it is out.
-- **From your phone**: the DecentAI app, on the App Store and Google Play, given your deployment's address.
+- **In a browser**: the web app, served by the deployment's edge at each way in.
+- **On a phone**: the DecentAI app, on the [App Store](https://apps.apple.com/app/id6825692622) and
+  [Google Play](https://play.google.com/store/apps/details?id=io.decentai.app), given your deployment's address.
 
 ## Licence
 
-DecentAI is proprietary software of DECENT INTELLIGENCE ARTIFICIAL SERVICES. Without a licence a deployment runs in
-evaluation (3 people, 1 runtime, 1 sandbox); a licence file sets what it may do. For a licence, or any question:
-support@decentai.io, [decentai.io](https://decentai.io).
+DecentAI is proprietary software of DECENT INTELLIGENCE ARTIFICIAL SERVICES. Without a licence a deployment runs
+free: one node of each kind at once, 3 users, with no end. A licence is a file signed for your deployment's roots:
+it sets how many nodes of each kind may run at once, how many users there may be, and until when. Nothing is ever
+deleted because of a licence. `sudo decentai licence show` prints what to send us.
+
+The agents are open source, under Apache 2.0:
+[decentai-official-agents](https://github.com/decentai-io/decentai-official-agents) and
+[decentai-browser-agent](https://github.com/decentai-io/decentai-browser-agent).
+
+For a licence, or any question: [support@decentai.io](mailto:support@decentai.io), [decentai.io](https://decentai.io).
