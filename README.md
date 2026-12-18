@@ -20,6 +20,9 @@ a sandbox and an edge, a root user for your email, and the way in at your domain
 to you, encrypted under a passphrase of yours, and deleted from the machine. More machines join with one line each,
 from a join text or from your cloud's secret store.
 
+**In a cloud**: a [recipe for AWS, Azure or Google Cloud](cloud/README.md) makes the machines, their network
+and a secret store for workers; one command on the machine then makes the deployment.
+
 **[The install guide](https://decentai.io/install)**: one machine, more machines, AWS, Azure and Google Cloud, a
 machine behind a router, and every setting of each kind of node.
 

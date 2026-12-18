@@ -1,0 +1,5 @@
+# What Terraform keeps of a deployment: its state holds names and addresses, and is the operator's alone.
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfvars

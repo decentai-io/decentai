@@ -1,0 +1,3 @@
+# The recipes are read as they are by the clouds and their tools: a boot script with CRLF line endings fails on the
+# machine. LF everywhere, whatever the checkout.
+cloud/** text eol=lf

@@ -1,0 +1,473 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >-
+  DecentAI on AWS: a machine that runs a whole deployment, and workers that add runtimes and sandboxes to it. Once it
+  is made, one command on the machine makes the deployment: the outputs say which.
+
+Metadata:
+  AWS::CloudFormation::Interface:
+    ParameterGroups:
+      - Label: {default: The deployment}
+        Parameters: [Domain, Email, HostedZoneId, Version]
+      - Label: {default: The machine}
+        Parameters: [MachineType, DiskSize]
+      - Label: {default: Workers}
+        Parameters: [Workers, WorkerType, WorkerKinds]
+    ParameterLabels:
+      Domain: {default: Domain}
+      Email: {default: Your email}
+      HostedZoneId: {default: Route 53 hosted zone (optional)}
+      Version: {default: DecentAI's version}
+      MachineType: {default: Machine type}
+      DiskSize: {default: "Disk, in GB"}
+      Workers: {default: How many workers}
+      WorkerType: {default: Worker type}
+      WorkerKinds: {default: What each worker runs}
+
+Parameters:
+  Domain:
+    Type: String
+    Description: >-
+      Where people reach DecentAI, such as ai.example.com. It points at the machine's address, which the outputs give,
+      unless a hosted zone below holds it.
+    AllowedPattern: ^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$
+    ConstraintDescription: a domain name in lower case, such as ai.example.com
+  Email:
+    Type: String
+    Description: The root user's email. Let's Encrypt is given it too, for the domain's certificate.
+    AllowedPattern: ^[^@\s]+@[^@\s]+\.[^@\s]+$
+    ConstraintDescription: an email address
+  HostedZoneId:
+    Type: String
+    Default: ""
+    Description: A Route 53 hosted zone that holds the domain, which is then pointed at the machine. Empty, you point it.
+    AllowedPattern: ^(Z[A-Z0-9]{1,31})?$
+    ConstraintDescription: a hosted zone's id, such as Z0123456789ABCDEFGHIJ, or nothing
+  Version:
+    Type: String
+    Default: 1.0.4
+    Description: >-
+      The version installed when the machines are made. Changing it later changes nothing: a machine is upgraded on
+      itself, with install.sh and `decentai upgrade`.
+    AllowedPattern: ^\d+\.\d+\.\d+$
+    ConstraintDescription: a version, such as 1.0.4
+  MachineType:
+    Type: String
+    Default: t3.large
+    Description: >-
+      The machine runs every kind of node: 8 GB of memory at least. t4g, m7g and c7g are ARM (Graviton). It may be
+      changed later within its kind of processor; changed to the other kind, the machine is made anew, without the
+      deployment.
+    AllowedValues: [t3.large, t3.xlarge, t3.2xlarge, m7i.large, m7i.xlarge, m7i.2xlarge, c7i.xlarge, c7i.2xlarge,
+                    t4g.large, t4g.xlarge, t4g.2xlarge, m7g.large, m7g.xlarge, m7g.2xlarge, c7g.xlarge, c7g.2xlarge]
+  DiskSize:
+    Type: Number
+    Default: 40
+    MinValue: 20
+    MaxValue: 2000
+    Description: The machine's disk, which holds the database and every node's data.
+  Workers:
+    Type: Number
+    Default: 0
+    MinValue: 0
+    MaxValue: 100
+    Description: >-
+      Machines that add runtimes and sandboxes. Without a licence a deployment runs one node of each kind, which the
+      machine runs already: a worker's nodes are kept out until a licence lets them in.
+  WorkerType:
+    Type: String
+    Default: t3.large
+    Description: Each worker's type. t4g, m7g and c7g are ARM (Graviton).
+    AllowedValues: [t3.large, t3.xlarge, t3.2xlarge, m7i.large, m7i.xlarge, m7i.2xlarge, c7i.xlarge, c7i.2xlarge,
+                    t4g.large, t4g.xlarge, t4g.2xlarge, m7g.large, m7g.xlarge, m7g.2xlarge, c7g.xlarge, c7g.2xlarge]
+  WorkerKinds:
+    Type: String
+    Default: runtime sandbox
+    Description: The nodes each worker runs.
+    AllowedValues: [runtime sandbox, sandbox, runtime]
+
+Mappings:
+  Types:
+    t3.large: {Arch: amd64}
+    t3.xlarge: {Arch: amd64}
+    t3.2xlarge: {Arch: amd64}
+    m7i.large: {Arch: amd64}
+    m7i.xlarge: {Arch: amd64}
+    m7i.2xlarge: {Arch: amd64}
+    c7i.xlarge: {Arch: amd64}
+    c7i.2xlarge: {Arch: amd64}
+    t4g.large: {Arch: arm64}
+    t4g.xlarge: {Arch: arm64}
+    t4g.2xlarge: {Arch: arm64}
+    m7g.large: {Arch: arm64}
+    m7g.xlarge: {Arch: arm64}
+    m7g.2xlarge: {Arch: arm64}
+    c7g.xlarge: {Arch: arm64}
+    c7g.2xlarge: {Arch: arm64}
+
+Conditions:
+  HasZone: !Not [!Equals [!Ref HostedZoneId, ""]]
+  HasNoZone: !Equals [!Ref HostedZoneId, ""]
+
+Resources:
+  # ── The network: one subnet, reached from the internet ────────────────────────────────────────────────────────────
+
+  Network:
+    Type: AWS::EC2::VPC
+    Properties:
+      CidrBlock: 10.80.0.0/16
+      EnableDnsSupport: true
+      EnableDnsHostnames: true
+      Tags: [{Key: Name, Value: !Ref AWS::StackName}]
+  Gateway:
+    Type: AWS::EC2::InternetGateway
+    Properties:
+      Tags: [{Key: Name, Value: !Ref AWS::StackName}]
+  GatewayAttachment:
+    Type: AWS::EC2::VPCGatewayAttachment
+    Properties: {VpcId: !Ref Network, InternetGatewayId: !Ref Gateway}
+  Subnet:
+    Type: AWS::EC2::Subnet
+    Properties:
+      VpcId: !Ref Network
+      CidrBlock: 10.80.0.0/24
+      AvailabilityZone: !Select [0, !GetAZs ""]
+      MapPublicIpOnLaunch: true
+      Tags: [{Key: Name, Value: !Ref AWS::StackName}]
+  Routes:
+    Type: AWS::EC2::RouteTable
+    Properties:
+      VpcId: !Ref Network
+      Tags: [{Key: Name, Value: !Ref AWS::StackName}]
+  DefaultRoute:
+    Type: AWS::EC2::Route
+    DependsOn: GatewayAttachment
+    Properties: {RouteTableId: !Ref Routes, DestinationCidrBlock: 0.0.0.0/0, GatewayId: !Ref Gateway}
+  SubnetRoutes:
+    Type: AWS::EC2::SubnetRouteTableAssociation
+    Properties: {SubnetId: !Ref Subnet, RouteTableId: !Ref Routes}
+
+  # ── The firewall: people reach the machine's edge; the machines reach each other's nodes, and nothing else does ──
+
+  NodesGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: DecentAI machines, which reach the nodes of each other on 8004 to 8008
+      VpcId: !Ref Network
+      Tags: [{Key: Name, Value: !Sub "${AWS::StackName}-nodes"}]
+  NodesIngress:
+    Type: AWS::EC2::SecurityGroupIngress
+    Properties:
+      GroupId: !Ref NodesGroup
+      IpProtocol: tcp
+      FromPort: 8004
+      ToPort: 8008
+      SourceSecurityGroupId: !Ref NodesGroup
+      Description: the nodes of the other machines
+  WebGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: The DecentAI edge, which people reach over HTTPS, and HTTP for certificates and redirects
+      VpcId: !Ref Network
+      SecurityGroupIngress:
+        - {IpProtocol: tcp, FromPort: 443, ToPort: 443, CidrIp: 0.0.0.0/0, Description: HTTPS}
+        - {IpProtocol: tcp, FromPort: 80, ToPort: 80, CidrIp: 0.0.0.0/0, Description: HTTP}
+      Tags: [{Key: Name, Value: !Sub "${AWS::StackName}-web"}]
+
+  # ── Identities: the machine writes the store, each worker reads it, and both may be reached by Session Manager ──
+
+  MachineRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement: [{Effect: Allow, Principal: {Service: ec2.amazonaws.com}, Action: sts:AssumeRole}]
+      ManagedPolicyArns: [!Sub "arn:${AWS::Partition}:iam::aws:policy/AmazonSSMManagedInstanceCore"]
+      Policies:
+        - PolicyName: store
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action: [ssm:PutParameter, ssm:GetParameters]
+                Resource: !Sub "arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter/decentai/${AWS::StackName}/*"
+  MachineProfile:
+    Type: AWS::IAM::InstanceProfile
+    Properties: {Roles: [!Ref MachineRole]}
+  WorkerRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement: [{Effect: Allow, Principal: {Service: ec2.amazonaws.com}, Action: sts:AssumeRole}]
+      ManagedPolicyArns: [!Sub "arn:${AWS::Partition}:iam::aws:policy/AmazonSSMManagedInstanceCore"]
+      Policies:
+        - PolicyName: store
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action: ssm:GetParameters
+                Resource: !Sub "arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter/decentai/${AWS::StackName}/*"
+  WorkerProfile:
+    Type: AWS::IAM::InstanceProfile
+    Properties: {Roles: [!Ref WorkerRole]}
+
+  # ── The helper: finds Ubuntu's image once, and empties the store when the stack is deleted ──────────────────────
+
+  HelperRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement: [{Effect: Allow, Principal: {Service: lambda.amazonaws.com}, Action: sts:AssumeRole}]
+      Policies:
+        - PolicyName: helper
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action: ssm:GetParameter
+                Resource: !Sub "arn:${AWS::Partition}:ssm:${AWS::Region}::parameter/aws/service/canonical/ubuntu/server/24.04/stable/current/*"
+              - Effect: Allow
+                Action: [ssm:GetParametersByPath, ssm:DeleteParameters]
+                Resource:
+                  - !Sub "arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter/decentai/${AWS::StackName}"
+                  - !Sub "arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter/decentai/${AWS::StackName}/*"
+              - Effect: Allow
+                Action: [logs:CreateLogStream, logs:PutLogEvents]
+                Resource: !GetAtt HelperLog.Arn
+  HelperLog:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub "/decentai/${AWS::StackName}/helper"
+      RetentionInDays: 7
+  Helper:
+    Type: AWS::Lambda::Function
+    Properties:
+      Description: DecentAI's stack helper. It finds Ubuntu's image once, and empties the store when the stack is deleted.
+      Runtime: python3.13
+      Handler: index.handler
+      Timeout: 120
+      Role: !GetAtt HelperRole.Arn
+      LoggingConfig: {LogGroup: !Ref HelperLog}
+      Code:
+        ZipFile: |
+          import boto3
+          import cfnresponse
+
+          UBUNTU = "/aws/service/canonical/ubuntu/server/24.04/stable/current/{}/hvm/ebs-gp3/ami-id"
+
+
+          def handler(event, context):
+              """Custom::Image gives Ubuntu 24.04's image for an architecture, found when the stack is made, so that
+              later updates of the stack keep the machine as it is. Custom::Store deletes, as the stack is deleted,
+              what the machine put into the Parameter Store under its path."""
+              properties = event["ResourceProperties"]
+              try:
+                  if event["ResourceType"] == "Custom::Image":
+                      if event["RequestType"] == "Delete":
+                          return cfnresponse.send(event, context, cfnresponse.SUCCESS, {}, event["PhysicalResourceId"])
+                      found = boto3.client("ssm").get_parameter(Name=UBUNTU.format(properties["Arch"]))
+                      image = found["Parameter"]["Value"]
+                      return cfnresponse.send(event, context, cfnresponse.SUCCESS, {"ImageId": image}, image)
+                  path = properties["Path"]
+                  if event["RequestType"] == "Delete":
+                      store = boto3.client("ssm")
+                      pages = store.get_paginator("get_parameters_by_path").paginate(Path=path, Recursive=True)
+                      names = [parameter["Name"] for page in pages for parameter in page["Parameters"]]
+                      for start in range(0, len(names), 10):
+                          store.delete_parameters(Names=names[start:start + 10])
+                      print(f"deleted {len(names)} parameters under {path}")
+                  cfnresponse.send(event, context, cfnresponse.SUCCESS, {}, path)
+              except Exception as error:
+                  print(f"failed: {error!r}")
+                  cfnresponse.send(event, context, cfnresponse.FAILED, {}, event.get("PhysicalResourceId"),
+                                   reason=str(error)[:200])
+  MachineImage:
+    Type: Custom::Image
+    Properties:
+      ServiceToken: !GetAtt Helper.Arn
+      Arch: !FindInMap [Types, !Ref MachineType, Arch]
+  WorkerImage:
+    Type: Custom::Image
+    Properties:
+      ServiceToken: !GetAtt Helper.Arn
+      Arch: !FindInMap [Types, !Ref WorkerType, Arch]
+  # Made before the machines, and so deleted after them: nothing writes the store once it is emptied.
+  Store:
+    Type: Custom::Store
+    Properties:
+      ServiceToken: !GetAtt Helper.Arn
+      Path: !Sub "/decentai/${AWS::StackName}"
+
+  # ── The machine: every kind of node, once `decentai install` is run on it ───────────────────────────────────────
+
+  MachineSettings:
+    Type: AWS::EC2::LaunchTemplate
+    Properties:
+      LaunchTemplateData:
+        # IMDSv2, reached from the nodes' containers too: one hop more than the machine itself.
+        MetadataOptions: {HttpEndpoint: enabled, HttpTokens: required, HttpPutResponseHopLimit: 2}
+  Machine:
+    Type: AWS::EC2::Instance
+    DependsOn: [DefaultRoute, SubnetRoutes, Store]
+    Properties:
+      ImageId: !GetAtt MachineImage.ImageId
+      InstanceType: !Ref MachineType
+      LaunchTemplate: {LaunchTemplateId: !Ref MachineSettings, Version: !GetAtt MachineSettings.LatestVersionNumber}
+      IamInstanceProfile: !Ref MachineProfile
+      SubnetId: !Ref Subnet
+      SecurityGroupIds: [!Ref NodesGroup, !Ref WebGroup]
+      BlockDeviceMappings:
+        - DeviceName: /dev/sda1
+          Ebs: {VolumeSize: !Ref DiskSize, VolumeType: gp3, Encrypted: true, DeleteOnTermination: true}
+      Tags: [{Key: Name, Value: !Sub "${AWS::StackName}-machine"}]
+      UserData:
+        Fn::Base64: !Sub |
+          #!/bin/sh
+          # DecentAI's machine: the `decentai` command, and a timer that fills the store for the workers once the
+          # deployment is made here. The deployment itself is made by `decentai install`, run by the operator, who is
+          # handed the roots' private keys.
+          set -eu
+
+          tries=0
+          until curl -fsSL https://decentai.io/install.sh -o /run/decentai-install.sh &&
+                DECENTAI_VERSION='${Version}' sh /run/decentai-install.sh; do
+            tries=$((tries + 1)); [ "$tries" -lt 10 ] || exit 1; sleep 30
+          done
+
+          mkdir -p /var/lib/decentai-share
+          cat > /etc/default/decentai-share <<'SETTINGS'
+          STORE=aws:/decentai/${AWS::StackName}
+          KINDS="${WorkerKinds}"
+          SETTINGS
+          cat > /usr/local/sbin/decentai-share <<'SCRIPT'
+          #!/bin/sh
+          # Once a deployment is made on this machine, puts into the store what the workers start from: the
+          # registrar's address, the roots, a join key for each kind they run, and those kinds' settings. Again
+          # every 7 days, with join keys that last 30, so that a worker made later still joins.
+          set -eu
+          . /etc/default/decentai-share
+          docker inspect --format '{{.State.Running}}' decentai-registrar 2>/dev/null | grep -qx true || exit 0
+          docker inspect decentai-edge >/dev/null 2>&1 || exit 0  # `decentai install` makes the edge last
+          [ -z "$(find shared -mmin -10080 2>/dev/null)" ] || exit 0
+          decentai join-text --kinds $KINDS --days 30 --into "$STORE"
+          touch shared
+          SCRIPT
+          chmod 755 /usr/local/sbin/decentai-share
+          cat > /etc/systemd/system/decentai-share.service <<'UNIT'
+          [Unit]
+          Description=DecentAI: what the workers start from, put into the store
+          After=docker.service
+          [Service]
+          Type=oneshot
+          WorkingDirectory=/var/lib/decentai-share
+          ExecStart=/usr/local/sbin/decentai-share
+          UNIT
+          cat > /etc/systemd/system/decentai-share.timer <<'UNIT'
+          [Unit]
+          Description=DecentAI: the store kept filled for the workers
+          [Timer]
+          OnBootSec=2min
+          OnUnitActiveSec=5min
+          [Install]
+          WantedBy=timers.target
+          UNIT
+          systemctl daemon-reload
+          systemctl enable --now decentai-share.timer
+
+          cat > /etc/update-motd.d/99-decentai <<'MOTD'
+          #!/bin/sh
+          docker inspect decentai-registrar >/dev/null 2>&1 && exit 0
+          printf '\nDecentAI is on this machine, and the deployment is not made yet. Make it with:\n\n'
+          printf '    cd ~ && sudo decentai install --domain ${Domain} --email ${Email}\n\n'
+          MOTD
+          chmod 755 /etc/update-motd.d/99-decentai
+          echo "DecentAI's machine is ready."
+
+  MachineAddress:
+    Type: AWS::EC2::EIP
+    DependsOn: GatewayAttachment
+    Properties:
+      Domain: vpc
+      InstanceId: !Ref Machine
+      Tags: [{Key: Name, Value: !Ref AWS::StackName}]
+  DomainRecord:
+    Type: AWS::Route53::RecordSet
+    Condition: HasZone
+    Properties:
+      HostedZoneId: !Ref HostedZoneId
+      Name: !Ref Domain
+      Type: A
+      TTL: "300"
+      ResourceRecords: [!Ref MachineAddress]
+
+  # ── Workers: runtimes and sandboxes, which start from the store ──────────────────────────────────────────────────
+
+  WorkerSettings:
+    Type: AWS::EC2::LaunchTemplate
+    Properties:
+      LaunchTemplateData:
+        ImageId: !GetAtt WorkerImage.ImageId
+        InstanceType: !Ref WorkerType
+        IamInstanceProfile: {Arn: !GetAtt WorkerProfile.Arn}
+        MetadataOptions: {HttpEndpoint: enabled, HttpTokens: required, HttpPutResponseHopLimit: 2}
+        NetworkInterfaces: [{DeviceIndex: 0, AssociatePublicIpAddress: true, Groups: [!Ref NodesGroup]}]
+        BlockDeviceMappings:
+          - DeviceName: /dev/sda1
+            Ebs: {VolumeSize: 30, VolumeType: gp3, Encrypted: true, DeleteOnTermination: true}
+        TagSpecifications:
+          - ResourceType: instance
+            Tags: [{Key: Name, Value: !Sub "${AWS::StackName}-worker"}]
+        UserData:
+          Fn::Base64: !Sub |
+            #!/bin/sh
+            # A DecentAI worker: the `decentai` command, and a node of each kind it runs. Each starts from the store,
+            # which the machine fills once the deployment is made there: until then, Docker starts it again and again.
+            set -eu
+
+            tries=0
+            until curl -fsSL https://decentai.io/install.sh -o /run/decentai-install.sh &&
+                  DECENTAI_VERSION='${Version}' sh /run/decentai-install.sh; do
+              tries=$((tries + 1)); [ "$tries" -lt 10 ] || exit 1; sleep 30
+            done
+
+            cd /root
+            for kind in ${WorkerKinds}; do
+              decentai add "$kind" --from aws:/decentai/${AWS::StackName}
+            done
+  WorkerGroup:
+    Type: AWS::AutoScaling::AutoScalingGroup
+    DependsOn: [DefaultRoute, SubnetRoutes, Store]
+    Properties:
+      MinSize: !Ref Workers
+      MaxSize: !Ref Workers
+      DesiredCapacity: !Ref Workers
+      VPCZoneIdentifier: [!Ref Subnet]
+      LaunchTemplate: {LaunchTemplateId: !Ref WorkerSettings, Version: !GetAtt WorkerSettings.LatestVersionNumber}
+
+Outputs:
+  Address:
+    Description: Where people reach DecentAI, once the deployment is made
+    Value: !Sub "https://${Domain}"
+  MachineIp:
+    Description: The machine's public address
+    Value: !Ref MachineAddress
+  PointTheDomain:
+    Condition: HasNoZone
+    Description: What your DNS holds, before the deployment is made
+    Value: !Sub "An A record: ${Domain} pointing at ${MachineAddress}"
+  Connect:
+    Description: A shell on the machine, with Session Manager
+    Value: !Sub "https://${AWS::Region}.console.aws.amazon.com/systems-manager/session-manager/${Machine}?region=${AWS::Region}"
+  ConnectWithTheCli:
+    Description: The same, with the AWS CLI and its Session Manager plugin
+    Value: !Sub "aws ssm start-session --region ${AWS::Region} --target ${Machine}"
+  MakeTheDeployment:
+    Description: >-
+      On the machine, a few minutes after it is made: makes the deployment, gives the root user's code, and hands
+      you the roots' private keys, encrypted under a passphrase you type
+    Value: !Sub "cd ~ && sudo decentai install --domain ${Domain} --email ${Email}"
+  Store:
+    Description: Where the workers start from, filled by the machine once the deployment is made
+    Value: !Sub "aws:/decentai/${AWS::StackName}"
