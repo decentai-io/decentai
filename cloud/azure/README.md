@@ -29,7 +29,7 @@ It takes about 3 minutes, and the machine about 2 more to be ready. A resource g
 | `adminUsername` | the machines' user | `azureuser` |
 | `location` | the region | the resource group's |
 | `name` | the start of every name here, and of the vault's secrets | `decentai` |
-| `decentaiVersion` | DecentAI's version, installed when a machine is made | `1.0.4` |
+| `decentaiVersion` | DecentAI's version, installed when a machine is made | `1.0.5` |
 | `machineSize` | the machine's size, 8 GB of memory at least. The `p` sizes are ARM. | `Standard_D2as_v5` |
 | `diskSize` | the machine's disk, in GB | `40` |
 | `workers` | how many workers | `0` |

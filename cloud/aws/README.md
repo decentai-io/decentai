@@ -27,7 +27,7 @@ It takes about 4 minutes, and the machine about 2 more to be ready.
 | `Domain` | where people reach DecentAI, such as `ai.example.com` | |
 | `Email` | the root user's email, which Let's Encrypt is given too | |
 | `HostedZoneId` | a Route 53 hosted zone that holds the domain: the domain is pointed at the machine there | none: you point it |
-| `Version` | DecentAI's version, installed when a machine is made | `1.0.4` |
+| `Version` | DecentAI's version, installed when a machine is made | `1.0.5` |
 | `MachineType` | the machine's type, 8 GB of memory at least. `t4g`, `m7g` and `c7g` are ARM (Graviton). | `t3.large` |
 | `DiskSize` | the machine's disk, in GB | `40` |
 | `Workers` | how many workers | `0` |
