@@ -46,10 +46,10 @@ variable "dns_zone" {
 variable "decentai_version" {
   description = "The version installed when the machines are made. A machine is upgraded on itself later, with install.sh and `decentai upgrade`."
   type        = string
-  default     = "1.0.5"
+  default     = "1.0.6"
   validation {
     condition     = can(regex("^\\d+\\.\\d+\\.\\d+$", var.decentai_version))
-    error_message = "A version, such as 1.0.5."
+    error_message = "A version, such as 1.0.6."
   }
 }
 

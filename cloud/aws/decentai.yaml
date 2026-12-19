@@ -44,12 +44,12 @@ Parameters:
     ConstraintDescription: a hosted zone's id, such as Z0123456789ABCDEFGHIJ, or nothing
   Version:
     Type: String
-    Default: 1.0.5
+    Default: 1.0.6
     Description: >-
       The version installed when the machines are made. Changing it later changes nothing: a machine is upgraded on
       itself, with install.sh and `decentai upgrade`.
     AllowedPattern: ^\d+\.\d+\.\d+$
-    ConstraintDescription: a version, such as 1.0.5
+    ConstraintDescription: a version, such as 1.0.6
   MachineType:
     Type: String
     Default: t3.large
