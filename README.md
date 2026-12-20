@@ -39,6 +39,9 @@ machine behind a router, and every setting of each kind of node.
 - **In a browser**: the web app, served by the deployment's edge at each way in.
 - **On a phone**: the DecentAI app, on the [App Store](https://apps.apple.com/app/id6825692622) and
   [Google Play](https://play.google.com/store/apps/details?id=io.decentai.app), given your deployment's address.
+- **On a Windows or Mac computer**: the DecentAI desktop app, from this repository's
+  [releases](https://github.com/decentai-io/decentai/releases/latest). It runs a whole DecentAI on the computer, or
+  lends the computer to a deployment, through Docker Desktop, and updates itself.
 
 ## Licence
 
