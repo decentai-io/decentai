@@ -46,7 +46,7 @@ machine behind a router, and every setting of each kind of node.
 ## Licence
 
 DecentAI is proprietary software of DECENT INTELLIGENCE ARTIFICIAL SERVICES. Without a licence a deployment runs
-free: one node of each kind at once, 3 users, with no end. A licence is a file signed for your deployment's roots:
+free: one node of each kind at once, any number of users, with no end. A licence is a file signed for your deployment's roots:
 it sets how many nodes of each kind may run at once, how many users there may be, and until when. Nothing is ever
 deleted because of a licence. `sudo decentai licence show` prints what to send us.
 

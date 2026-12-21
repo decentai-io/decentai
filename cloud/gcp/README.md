@@ -27,7 +27,7 @@ directory unless you give it another place: keep it, to change or destroy the de
 | `dns_zone` | a Cloud DNS managed zone of the project that holds the domain: the domain is pointed at the machine there | none: you point it |
 | `zone` | where the machines run | `europe-west1-b` |
 | `name` | the start of every name here, and of the secrets: no other secret of the project may start with it | `decentai` |
-| `decentai_version` | DecentAI's version, installed when a machine is made | `2.1.0` |
+| `decentai_version` | DecentAI's version, installed when a machine is made | `2.2.0` |
 | `machine_type` | the machine's type, 8 GB of memory at least: `e2-standard-`, `n2d-standard-` or `t2a-standard-` (ARM) and 2, 4 or 8 | `e2-standard-2` |
 | `disk_size` | the machine's disk, in GB | `40` |
 | `workers` | how many workers | `0` |
