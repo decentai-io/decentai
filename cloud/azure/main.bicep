@@ -30,7 +30,7 @@ param location string = resourceGroup().location
 param name string = 'decentai'
 
 @description('The version installed when the machines are made. A machine is upgraded on itself later, with install.sh and `decentai upgrade`.')
-param decentaiVersion string = '2.2.0'
+param decentaiVersion string = '2.3.0'
 
 @description('The machine runs every kind of node: 8 GB of memory at least. The p sizes are ARM (Cobalt, Ampere).')
 @allowed([
