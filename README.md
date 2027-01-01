@@ -20,8 +20,6 @@ kinds, a root user and an operator with your email, and the address at your doma
 to you, encrypted under a passphrase of yours, and deleted from the machine. More machines join with one line each,
 which the operator's page shows, or from your cloud's secret store.
 
-**Version 3 is a new deployment**: one of version 2 isn't upgraded to it.
-
 **In a cloud**: a [recipe for AWS, Azure or Google Cloud](cloud/README.md) makes the machines, their network
 and a secret store for workers; one command on the machine then makes the deployment.
 
