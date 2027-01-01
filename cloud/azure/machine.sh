@@ -17,15 +17,15 @@ KINDS="@KINDS@"
 SETTINGS
 cat > /usr/local/sbin/decentai-share <<'SCRIPT'
 #!/bin/sh
-# Once a deployment is made on this machine, puts into the store what the workers start from: the registrar's
-# address, the roots, a join key for each kind they run, and those kinds' settings. Again every 7 days, with join
-# keys that last 30, so that a worker made later still joins.
+# Once a deployment is made on this machine, puts into the store what the workers start from: where the controller is,
+# the roots, and for each kind that they run a join key and the variables of the one here. Again every 7 days, with
+# join keys that last 30, so that a worker made later still joins.
 set -eu
 . /etc/default/decentai-share
-docker inspect --format '{{.State.Running}}' decentai-registrar 2>/dev/null | grep -qx true || exit 0
+docker inspect --format '{{.State.Running}}' decentai-controller 2>/dev/null | grep -qx true || exit 0
 docker inspect decentai-edge >/dev/null 2>&1 || exit 0  # `decentai install` makes the edge last
 [ -z "$(find shared -mmin -10080 2>/dev/null)" ] || exit 0
-decentai join-text --kinds $KINDS --days 30 --into "$STORE"
+decentai fill "$STORE" --kinds $KINDS --days 30
 touch shared
 SCRIPT
 chmod 755 /usr/local/sbin/decentai-share
@@ -52,7 +52,7 @@ systemctl enable --now decentai-share.timer
 
 cat > /etc/update-motd.d/99-decentai <<'MOTD'
 #!/bin/sh
-docker inspect decentai-registrar >/dev/null 2>&1 && exit 0
+docker inspect decentai-controller >/dev/null 2>&1 && exit 0
 printf '\nDecentAI is on this machine, and the deployment is not made yet. Make it with:\n\n'
 printf '    cd ~ && sudo decentai install --domain @DOMAIN@ --email @EMAIL@\n\n'
 MOTD

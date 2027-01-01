@@ -27,7 +27,7 @@ It takes about 4 minutes, and the machine about 2 more to be ready.
 | `Domain` | where people reach DecentAI, such as `ai.example.com` | |
 | `Email` | the root user's email, which Let's Encrypt is given too | |
 | `HostedZoneId` | a Route 53 hosted zone that holds the domain: the domain is pointed at the machine there | none: you point it |
-| `Version` | DecentAI's version, installed when a machine is made | `2.3.0` |
+| `Version` | DecentAI's version, installed when a machine is made | `3.0.0` |
 | `MachineType` | the machine's type, 8 GB of memory at least. `t4g`, `m7g` and `c7g` are ARM (Graviton). | `t3.large` |
 | `DiskSize` | the machine's disk, in GB | `40` |
 | `Workers` | how many workers | `0` |
@@ -50,7 +50,7 @@ It takes about 4 minutes, and the machine about 2 more to be ready.
 
 - A VPC, 10.80.0.0/16, with one public subnet, an internet gateway and its route.
 - Two security groups: the web one, 443 and 80 from anywhere, which the machine alone is in; the nodes' one, 8004 to
-  8008 from itself, which every machine is in.
+  8009 from itself, which every machine is in.
 - The machine, an instance with an encrypted gp3 disk and an Elastic IP. Its role may use Session Manager, and write
   and read the parameters under `/decentai/<stack>/`.
 - The workers, an Auto Scaling group of the size you ask for. Their role may use Session Manager, and read those

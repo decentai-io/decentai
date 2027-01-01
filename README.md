@@ -15,10 +15,12 @@ curl -fsSL https://decentai.io/install.sh | sudo sh
 sudo decentai install --domain ai.example.com --email you@example.com
 ```
 
-That makes a whole deployment on the machine: its own two roots, a database, a registrar, an api node, a runtime,
-a sandbox and an edge, a root user for your email, and the way in at your domain. The roots' private keys are handed
+That makes a whole deployment on the machine: its own two roots, its databases, one node of each of the six
+kinds, a root user and an operator with your email, and the address at your domain. The roots' private keys are handed
 to you, encrypted under a passphrase of yours, and deleted from the machine. More machines join with one line each,
-from a join text or from your cloud's secret store.
+which the operator's page shows, or from your cloud's secret store.
+
+**Version 3 is a new deployment**: one of version 2 isn't upgraded to it.
 
 **In a cloud**: a [recipe for AWS, Azure or Google Cloud](cloud/README.md) makes the machines, their network
 and a secret store for workers; one command on the machine then makes the deployment.
@@ -30,25 +32,25 @@ machine behind a router, and every setting of each kind of node.
 
 | | |
 |---|---|
-| `ghcr.io/decentai-io/decentai:X.Y.Z` | the one image, for Intel and AMD (`linux/amd64`) and ARM (`linux/arm64`). It holds every kind of node (registrar, api node, runtime, sandbox, edge), the `decentai` command, and the web app's files. Its code is compiled: it holds no source. It is signed with [cosign](https://docs.sigstore.dev/), keyless, by the workflow that built it. |
+| `ghcr.io/decentai-io/decentai:X.Y.Z` | the one image, for Intel and AMD (`linux/amd64`) and ARM (`linux/arm64`). It holds every kind of node (controller, monitor, api node, runtime, sandbox, edge), the `decentai` command, and the web app's files. Its code is compiled: it holds no source. It is signed with [cosign](https://docs.sigstore.dev/), keyless, by the workflow that built it. |
 | `https://decentai.io/install.sh` | prepares a Linux machine, fetches the image of the version it names, and puts the `decentai` command there |
 | `ghcr.io/decentai-io/relay` | a relay, for a node that nothing can connect to: open source, [decentai-relay](https://github.com/decentai-io/decentai-relay) |
 
 ## The apps
 
-- **In a browser**: the web app, served by the deployment's edge at each way in.
+- **In a browser**: the web app, served by the deployment's edge at each address.
 - **On a phone**: the DecentAI app, on the [App Store](https://apps.apple.com/app/id6825692622) and
   [Google Play](https://play.google.com/store/apps/details?id=io.decentai.app), given your deployment's address.
 - **On a Windows or Mac computer**: the DecentAI desktop app, from this repository's
-  [releases](https://github.com/decentai-io/decentai/releases/latest). It runs a whole DecentAI on the computer, or
-  lends the computer to a deployment, through Docker Desktop, and updates itself.
+  [releases](https://github.com/decentai-io/decentai/releases/latest). It runs a whole DecentAI on the computer, in a
+  small Linux of its own, and updates itself.
 
 ## Licence
 
 DecentAI is proprietary software of DECENT INTELLIGENCE ARTIFICIAL SERVICES. Without a licence a deployment runs
-free: one node of each kind at once, any number of users, with no end. A licence is a file signed for your deployment's roots:
-it sets how many nodes of each kind may run at once, how many users there may be, and until when. Nothing is ever
-deleted because of a licence. `sudo decentai licence show` prints what to send us.
+free: 3 users, one api node, one runtime and one sandbox, with no end. A licence is a file signed for your deployment's
+roots: it sets how many users there may be, how many api nodes, runtimes and sandboxes may run at once, and until when.
+Nothing is ever deleted because of a licence. The operator's page Licence shows what to send us.
 
 The agents are open source, under Apache 2.0:
 [decentai-official-agents](https://github.com/decentai-io/decentai-official-agents) and

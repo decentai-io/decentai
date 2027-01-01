@@ -23,7 +23,7 @@ locals {
   region = join("-", slice(split("-", var.zone), 0, 2))
   store  = "gcp:${var.project_id}/${var.name}"
   # What the machine puts into the store, and the stack makes beforehand, so that destroying the stack takes it away.
-  items = concat(["registrar", "roots"], [for kind in var.worker_kinds : "join-key-${kind}"])
+  items = concat(["controller", "roots"], flatten([for kind in var.worker_kinds : ["join-key-${kind}", "config-${kind}"]]))
   # Secret Manager's names, for a grant on every secret of this deployment: those whose name starts with its own.
   prefix = "projects/${data.google_project.this.number}/secrets/${var.name}-"
   arm = {
@@ -81,7 +81,7 @@ resource "google_compute_firewall" "nodes" {
   target_tags = ["${var.name}-node"]
   allow {
     protocol = "tcp"
-    ports    = ["8004-8008"]
+    ports    = ["8004-8009"]
   }
 }
 

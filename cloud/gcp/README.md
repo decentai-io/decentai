@@ -27,7 +27,7 @@ directory unless you give it another place: keep it, to change or destroy the de
 | `dns_zone` | a Cloud DNS managed zone of the project that holds the domain: the domain is pointed at the machine there | none: you point it |
 | `zone` | where the machines run | `europe-west1-b` |
 | `name` | the start of every name here, and of the secrets: no other secret of the project may start with it | `decentai` |
-| `decentai_version` | DecentAI's version, installed when a machine is made | `2.3.0` |
+| `decentai_version` | DecentAI's version, installed when a machine is made | `3.0.0` |
 | `machine_type` | the machine's type, 8 GB of memory at least: `e2-standard-`, `n2d-standard-` or `t2a-standard-` (ARM) and 2, 4 or 8 | `e2-standard-2` |
 | `disk_size` | the machine's disk, in GB | `40` |
 | `workers` | how many workers | `0` |
@@ -50,7 +50,7 @@ directory unless you give it another place: keep it, to change or destroy the de
 
 - It turns on the Compute Engine and Secret Manager APIs, where they aren't on, and Cloud DNS's where a zone is named.
 - A VPC network with one subnet, 10.80.0.0/24.
-- Three firewall rules: 443 and 80 from anywhere to the machine; 8004 to 8008 between the deployment's machines; SSH
+- Three firewall rules: 443 and 80 from anywhere to the machine; 8004 to 8009 between the deployment's machines; SSH
   from `ssh_source_ranges`.
 - The machine, with a balanced persistent disk and a static address, run as a service account that may write the
   secrets whose name starts with `<name>-`, and those alone.

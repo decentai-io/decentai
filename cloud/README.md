@@ -16,7 +16,7 @@ A recipe for each cloud makes the machines. Then one command on the main machine
 | **The machine** | Ubuntu 24.04 LTS, with a fixed public address and the `decentai` command of the version you choose. It runs every kind of node, once the deployment is made. |
 | **Workers**, none unless you ask | machines that each run a runtime and a sandbox, or one of them, started from the store |
 | **The store** | the cloud's own secret store: AWS Parameter Store, an Azure Key Vault of its own, or Google Secret Manager. The machine's cloud identity writes it, and the workers' read it. No credential is given to anything. |
-| **The firewall** | 443 and 80 from anywhere to the machine; 8004 to 8008 between the deployment's machines alone; SSH only from where you say (on AWS, none: Session Manager) |
+| **The firewall** | 443 and 80 from anywhere to the machine; 8004 to 8009 between the deployment's machines alone; SSH only from where you say (on AWS, none: Session Manager) |
 
 ## The one step that is yours
 
@@ -32,24 +32,24 @@ cd ~ && sudo decentai install --domain ai.example.com --email you@example.com
 ```
 
 1. It asks for a passphrase, 12 characters at least.
-2. It makes the deployment: its two roots, a database, its registrar, and a node of each kind.
+2. It makes the deployment: its two roots, its databases, and a node of each kind.
 3. It prints the root user's code. Open `https://<your domain>` and sign in with your email and that code, which
    sets your password.
 4. It shows the private keys of the deployment's two roots, encrypted under your passphrase. Copy them off the
    machine, to a password manager or an encrypted drive, and type `copied`: they are deleted from the machine.
 
 The recipe doesn't run this itself, on purpose: run by a recipe, the keys would be written where its output goes, a
-log the cloud keeps. Run by you, they go to you alone. Once a year the registrar's signing certificate is renewed with
+log the cloud keeps. Run by you, they go to you alone. Once a year the deployment's signing certificate is renewed with
 them; lost, the deployment can admit no node once that certificate ends.
 
 ## Workers
 
-- **Within 5 minutes of the deployment being made, the machine fills the store**: the registrar's address, the roots'
-  certificates, and a join key for each kind the workers run. Again every 7 days, with join keys that last 30, so that
+- **Within 5 minutes of the deployment being made, the machine fills the store**: where the controller is, the
+  roots' certificates, and for each kind the workers run a join key and what its node here is started with. Again every 7 days, with join keys that last 30, so that
   a worker made later still joins. Until then, the workers wait.
-- **Without a licence, a deployment runs one node of each kind**, which the machine runs already. A worker's nodes
-  are kept out until a licence lets them in: `sudo decentai status` shows them `kept out`. `sudo decentai licence show`
-  prints what to send us, at [support@decentai.io](mailto:support@decentai.io), for a licence.
+- **Workers need a licence.** Without one a deployment is free for 3 users, one api node, one runtime and one sandbox,
+  which the machine runs already: a worker's nodes wait until a licence lets them in. The operator's page **Licence**
+  shows what to send us, at [support@decentai.io](mailto:support@decentai.io).
 - **To change their number, run the recipe again** with another number: a stack update, a new deployment of the
   Bicep file, or `terraform apply`.
 
