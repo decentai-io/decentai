@@ -8,7 +8,10 @@ This repository holds no source. It is where DecentAI's releases are described.
 
 ## Installing it
 
-On a Linux machine (x86_64 or arm64, 8 GB of memory or more), with a domain that points at it:
+**On your own computer**, to try it or to use it there: Linux, Windows or macOS, at `http://localhost:4280`, with no
+domain. [The guide for one computer](local/README.md) has every step, also for an assistant that installs it for you.
+
+**On a server**: a Linux machine (x86_64 or arm64, 8 GB of memory or more) with a domain that points at it:
 
 ```sh
 curl -fsSL https://decentai.io/install.sh | sudo sh
