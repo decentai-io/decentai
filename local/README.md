@@ -119,6 +119,24 @@ and type the provider's key themselves, in the app.
 On Linux, write `sudo` before each. On Windows and macOS, `decentai` is there in the window where you gave the first
 block: give it again in a new one. Docker starts DecentAI by itself when the computer starts, unless you stopped it.
 
+## Taking the newest version
+
+What is in it stays. Each part stops, letting its work end, and starts again from the new image. It takes a few minutes.
+
+Linux:
+
+```sh
+curl -fsSL https://decentai.io/install.sh | sudo sh
+sudo decentai upgrade ghcr.io/decentai-io/decentai:1.0.0
+```
+
+Windows and macOS, in a window where you gave the first block:
+
+```sh
+docker pull ghcr.io/decentai-io/decentai:1.0.0
+decentai upgrade ghcr.io/decentai-io/decentai:1.0.0
+```
+
 ## When something is wrong
 
 | You see | Do |

@@ -1,67 +1,50 @@
 # DecentAI on AWS
 
-[decentai.yaml](decentai.yaml) is a CloudFormation template: a machine that runs a whole deployment, and workers that
-add runtimes and sandboxes to it. What it makes, and the one step after it, are in [the cloud's README](../README.md).
+A Terraform configuration. What it makes, its settings and the one step after it are in [the cloud's README](../README.md).
 
 ## Making it
 
-In the console: **CloudFormation › Create stack › With new resources**, then **Upload a template file**, and
-`decentai.yaml`. It makes roles for its machines, so tick that you acknowledge it.
-
-With the AWS CLI:
+With Terraform 1.3 or later, and the AWS CLI signed in, in this directory:
 
 ```sh
-aws cloudformation create-stack --stack-name decentai --template-body file://decentai.yaml \
-  --capabilities CAPABILITY_IAM \
-  --parameters ParameterKey=Domain,ParameterValue=ai.example.com ParameterKey=Email,ParameterValue=you@example.com
-aws cloudformation wait stack-create-complete --stack-name decentai
-aws cloudformation describe-stacks --stack-name decentai --query "Stacks[0].Outputs"
+terraform init
+terraform apply -var region=eu-west-1 -var domain=ai.example.com -var email=you@example.com
 ```
 
-It takes about 4 minutes, and the machine about 2 more to be ready.
+It takes about 15 minutes, most of it for the databases. Terraform keeps what it made in its state, with the databases'
+passwords: keep it in a place of your own, such as an encrypted bucket
+([backends](https://developer.hashicorp.com/terraform/language/backend)).
 
-## What it asks
+## Its own settings
 
-| Parameter | Is | Unless said |
+| Variable | Is | Unless said |
 |---|---|---|
-| `Domain` | where people reach DecentAI, such as `ai.example.com` | |
-| `Email` | the root user's email, which Let's Encrypt is given too | |
-| `HostedZoneId` | a Route 53 hosted zone that holds the domain: the domain is pointed at the machine there | none: you point it |
-| `Version` | DecentAI's version, installed when a machine is made | `1.0.0` |
-| `MachineType` | the machine's type, 8 GB of memory at least. `t4g`, `m7g` and `c7g` are ARM (Graviton). | `t3.large` |
-| `DiskSize` | the machine's disk, in GB | `40` |
-| `Workers` | how many workers | `0` |
-| `WorkerType` | each worker's type | `t3.large` |
-| `WorkerKinds` | the nodes each worker runs: `runtime sandbox`, `sandbox` or `runtime` | `runtime sandbox` |
-
-## What it gives
-
-| Output | Is |
-|---|---|
-| `Address` | `https://` and the domain |
-| `MachineIp` | the machine's public address, an Elastic IP |
-| `PointTheDomain` | the A record your DNS holds, where no hosted zone was named |
-| `Connect` | Session Manager in the console: a shell on the machine, with no SSH and no open port |
-| `ConnectWithTheCli` | the same with the AWS CLI, which needs its Session Manager plugin |
-| `MakeTheDeployment` | the command to run on the machine |
-| `Store` | `aws:/decentai/<stack>`, the Parameter Store path that the workers start from |
+| `region` | where everything runs | |
+| `dns_zone` | the id of a Route 53 hosted zone that holds the domain | none: you point it |
+| `main_machine_type`, `worker_machine_type` | any EC2 type, ARM (Graviton) too | `m7i.large` |
+| `database_instances` | how many machines Amazon runs for each database: with 2, one takes over when the other is lost | `1` |
+| `database_capacity` | the least and the most that each may be, in capacity units of about 2 GB of memory: Amazon scales it between them | `{ least = 0.5, most = 16 }` |
 
 ## What it makes
 
-- A VPC, 10.80.0.0/16, with one public subnet, an internet gateway and its route.
-- Two security groups: the web one, 443 and 80 from anywhere, which the machine alone is in; the nodes' one, 8004 to
-  8009 from itself, which every machine is in.
-- The machine, an instance with an encrypted gp3 disk and an Elastic IP. Its role may use Session Manager, and write
-  and read the parameters under `/decentai/<stack>/`.
-- The workers, an Auto Scaling group of the size you ask for. Their role may use Session Manager, and read those
-  parameters.
-- Every machine asks its metadata with IMDSv2 only, which the nodes' containers reach too.
-- A small Lambda function, which finds Ubuntu's newest image once, when the stack is made, so that updating the stack
-  later keeps the machine as it is; and, when the stack is deleted, deletes the parameters the machine wrote.
+- **A network**, 10.80.0.0/16, with a subnet in each of two zones.
+- **Two network load balancers**: one for people, with two fixed addresses, and an inner one to the controllers.
+- **Two Auto Scaling groups**, over both zones. Their machines are reached by Session Manager, and no port is open for SSH.
+- **Two Amazon DocumentDB clusters**, serverless and encrypted: the controllers', and one for the monitors and the api nodes.
+- **An S3 bucket**, closed to the public.
+- **The store**: parameters in the Parameter Store, under `/decentai/<name>-<six letters or digits>`.
+- **Two roles**, one for each kind of machine, which allow the store, the bucket and Session Manager.
 
-## Changing it later
+## What it costs
 
-An update of the stack may change the number of workers and their type, and the machine's type within its kind of
-processor. Changing the machine to the other kind (Intel to Graviton, or back) makes it anew, without the deployment.
-`Domain`, `Email` and `Version` are only used when a machine is made: changing them restarts the machine, and changes
-nothing else.
+At the least, in Ireland, about 65 USD a month for the two databases, 35 for the load balancers, 15 for the public addresses
+and 75 for each machine of the default type. Amazon's own prices hold.
+
+## After deleting it
+
+The parameters that the deployment wrote itself stay. This deletes them, with the output `store` as their path:
+
+```sh
+aws ssm get-parameters-by-path --recursive --path <store> --query "Parameters[].Name" --output text |
+  xargs -n 10 aws ssm delete-parameters --names
+```

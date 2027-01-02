@@ -1,70 +1,58 @@
 # DecentAI on Azure
 
-[main.bicep](main.bicep) makes a machine that runs a whole deployment, and workers that add runtimes and sandboxes to
-it. What it makes, and the one step after it, are in [the cloud's README](../README.md). `machine.sh` and `worker.sh`
-are what each machine runs once, when it is made: the Bicep file puts them in.
+A Terraform configuration. What it makes, its settings and the one step after it are in [the cloud's README](../README.md).
 
 ## Making it
 
-With the Azure CLI, in this directory:
+With Terraform 1.3 or later, and the Azure CLI signed in (`az login`), in this directory:
 
 ```sh
-az group create --name decentai --location swedencentral
-az deployment group create --resource-group decentai --template-file main.bicep \
-  --parameters email=you@example.com sshPublicKey="$(cat ~/.ssh/id_ed25519.pub)" sshSource=203.0.113.7/32
-az deployment group show --resource-group decentai --name main --query properties.outputs
+terraform init
+terraform apply -var subscription_id=<your subscription> -var location=northeurope \
+  -var domain=ai.example.com -var email=you@example.com \
+  -var ssh_public_key="$(cat ~/.ssh/id_ed25519.pub)" -var ssh_source=203.0.113.0/24
 ```
 
-It takes about 3 minutes, and the machine about 2 more to be ready. A resource group holds one deployment.
+It takes about 15 minutes, most of it for the databases. Terraform keeps what it made in its state, with the databases'
+passwords: keep it in a place of your own, such as an encrypted container
+([backends](https://developer.hashicorp.com/terraform/language/backend)).
 
-## What it asks
+## Its own settings
 
-| Parameter | Is | Unless said |
+| Variable | Is | Unless said |
 |---|---|---|
-| `email` | the root user's email, which Let's Encrypt is given too | |
-| `sshPublicKey` | your SSH public key, for the machines' user | |
-| `sshSource` | where SSH may come from: an address range, or `*` for anywhere | |
-| `domain` | where people reach DecentAI, such as `ai.example.com`, which you point at the machine | the machine's own name |
-| `label` | the machine's own name is `<label>.<region>.cloudapp.azure.com` | `decentai-` and 13 letters of the group |
-| `adminUsername` | the machines' user | `azureuser` |
-| `location` | the region | the resource group's |
-| `name` | the start of every name here, and of the vault's secrets | `decentai` |
-| `decentaiVersion` | DecentAI's version, installed when a machine is made | `1.0.0` |
-| `machineSize` | the machine's size, 8 GB of memory at least. The `p` sizes are ARM. | `Standard_D2as_v5` |
-| `diskSize` | the machine's disk, in GB | `40` |
-| `workers` | how many workers | `0` |
-| `workerSize` | each worker's size | `Standard_D2as_v5` |
-| `workerKinds` | the nodes each worker runs: `runtime sandbox`, `sandbox` or `runtime` | `runtime sandbox` |
-
-## What it gives
-
-| Output | Is |
-|---|---|
-| `address` | `https://` and the domain |
-| `machineIp` | the machine's public address |
-| `pointTheDomain` | the A record your DNS holds, where you named a domain |
-| `connect` | `ssh <user>@<the machine's own name>` |
-| `makeTheDeployment` | the command to run on the machine |
-| `store` | `azure:<vault>/<name>`, the Key Vault that the workers start from |
+| `subscription_id` | the subscription | |
+| `location` | where everything runs. It has Azure DocumentDB. | |
+| `ssh_public_key` | your SSH public key, which opens a shell on the machines | |
+| `ssh_source` | where SSH may come from, such as `203.0.113.0/24` | |
+| `dns_zone` | an Azure DNS zone that holds the domain: `{ name = "example.com", resource_group = "dns" }` | none: you point it |
+| `main_machine_type`, `worker_machine_type` | any size, ARM (`Standard_D2ps_v6`) too | `Standard_D2as_v5` |
+| `zones` | the zones that the machines are spread over, or `[]` where the location has none | `["1", "2", "3"]` |
+| `database_tier` | how large each database is, such as `M10` or `M30` | `M10` |
+| `database_disk` | each database's disk, in GB | `32` |
+| `database_standby` | a second copy of each database in another zone. It needs `M30` or larger. | `false` |
+| `files_replication` | how Azure keeps the files: `LRS`, `ZRS`, `GRS` or `GZRS` | `LRS` |
 
 ## What it makes
 
-- A virtual network, 10.80.0.0/16, with one subnet, from which alone the vault is reached.
-- Two network security groups: the machine's, 443 and 80 from the internet and SSH from `sshSource`; the workers',
-  SSH from `sshSource`. The machines reach each other's nodes by Azure's own rule, inside the network.
-- The machine, with a Premium SSD and a static public address of its own name, and a managed identity that is
-  *Key Vault Secrets Officer* on the vault.
-- The workers, a scale set of the size you ask for, each with a public address for what it fetches, and an identity
-  that is *Key Vault Secrets User* on the vault.
-- The vault, with Azure's roles for access, and deleted secrets kept 7 days.
+- **A resource group** of the deployment's name, which holds everything else.
+- **A network**, 10.80.0.0/16, with a subnet for the machines and one for the databases.
+- **Two load balancers**: one for people, with a fixed address, and an inner one to the controllers.
+- **Two scale sets**, over the location's zones.
+- **Two Azure DocumentDB clusters**, reached inside the network alone: the controllers', and one for the monitors and the api
+  nodes.
+- **A storage account** with a container, which the machines' subnet alone reaches.
+- **The stores**: two Key Vaults, the main machines' and the workers', which the machines' subnet alone reaches.
+- **Two managed identities**, one for each kind of machine.
+- **Locks** on the databases and the storage while `protect` is true, which takes the role *Owner* or *User Access
+  Administrator*.
 
-## Changing it later
+## Good to know
 
-A new deployment of the file, with other values, may change the number of workers. The machine's own settings, what
-it runs when it is made among them, aren't changed by Azure once it is made: upgrade it on itself.
+Azure has no room for a new DocumentDB cluster in some locations at times: the recipe then ends with Azure's own words for
+it. Delete what it made, and choose another location.
 
-## Deleting it
+## What it costs
 
-`az group delete --name decentai`. Azure keeps a deleted vault for 7 days, and its name with it: a new deployment in a
-resource group of the same name within those days waits for it, or purges it first:
-`az keyvault purge --name <vault>`.
+At the least, about 40 USD a month for the two databases, 35 for the load balancers, 15 for the private endpoints and 70 for
+each machine of the default size. Azure's own prices hold.

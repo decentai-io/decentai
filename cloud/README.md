@@ -1,75 +1,118 @@
 # DecentAI in your cloud
 
-A recipe for each cloud makes the machines. Then one command on the main machine makes the deployment.
+There are two ways:
 
-| Cloud | Recipe | Run with |
+| | For | Where everything is kept |
 |---|---|---|
-| AWS | [aws/decentai.yaml](aws/README.md) | CloudFormation |
-| Azure | [azure/main.bicep](azure/README.md) | Bicep, with the Azure CLI |
-| Google Cloud | [gcp/](gcp/README.md) | Terraform |
+| **The cloud recipe**, this page | an organization: as many machines as you need, none of which matters by itself | the cloud's own managed databases and storage |
+| [**The small recipe**](small/README.md) | one person or a small team: one machine | that machine's disk |
 
-## What a recipe makes
+On one computer of your own, with no cloud at all, see [the guide for one computer](../local/README.md).
 
-| | |
-|---|---|
-| **A network of its own** | one subnet, 10.80.0.0/24 |
-| **The machine** | Ubuntu 24.04 LTS, with a fixed public address and the `decentai` command of the version you choose. It runs every kind of node, once the deployment is made. |
-| **Workers**, none unless you ask | machines that each run a runtime and a sandbox, or one of them, started from the store |
-| **The store** | the cloud's own secret store: AWS Parameter Store, an Azure Key Vault of its own, or Google Secret Manager. The machine's cloud identity writes it, and the workers' read it. No credential is given to anything. |
-| **The firewall** | 443 and 80 from anywhere to the machine; 8004 to 8009 between the deployment's machines alone; SSH only from where you say (on AWS, none: Session Manager) |
+## The cloud recipe
 
-## The one step that is yours
+The same design on each cloud, as a Terraform configuration with the same settings:
 
-The domain points at the machine first: an A record to the address the recipe's outputs give. On AWS and Google
-Cloud the recipe makes the record where you name a zone that holds the domain. On Azure, with no domain, the
-machine's own name is used: `<label>.<region>.cloudapp.azure.com`.
+| Cloud | Recipe | Its databases | Its files |
+|---|---|---|---|
+| AWS | [aws/](aws/README.md) | Amazon DocumentDB | S3 |
+| Azure | [azure/](azure/README.md) | Azure DocumentDB | Blob Storage |
+| Google Cloud | [gcp/](gcp/README.md) | Firestore with MongoDB compatibility | Cloud Storage |
 
-A few minutes after the recipe is done, open a shell on the machine (the output `connect`), and run the command of the
-output `makeTheDeployment`:
-
-```sh
-cd ~ && sudo decentai install --domain ai.example.com --email you@example.com
+```
+                       people
+                          │  443, 80
+                  ┌───────▼───────┐
+                  │ load balancer │   passes each connection on: TLS ends at DecentAI's own edge
+                  └───────┬───────┘
+          ┌───────────────┼───────────────┐
+   ┌──────▼──────┐ ┌──────▼──────┐ ┌──────▼──────┐      a scaling group: as many as you say
+   │    main     │ │    main     │ │    main     │      each has a controller, a monitor,
+   └──────┬──────┘ └──────┬──────┘ └──────┬──────┘      an api node and an edge
+          └───────┬───────┴───────┬───────┘
+                  │               │ inner load balancer, 8004
+   ┌──────────────▼────────────┐  │
+   │ managed databases, files, │  ├──────────────┐
+   │ and the secret store      │  │              │
+   └───────────────────────────┘ ┌▼───────┐ ┌────▼───┐   a second scaling group: as many as you say
+                                 │ worker │ │ worker │   each has a runtime and a sandbox
+                                 └────────┘ └────────┘
 ```
 
-1. It asks for a passphrase, 12 characters at least.
-2. It makes the deployment: its two roots, its databases, and a node of each kind.
-3. It prints the root user's code. Open `https://<your domain>` and sign in with your email and that code, which
-   sets your password.
-4. It shows the private keys of the deployment's two roots, encrypted under your passphrase. Copy them off the
-   machine, to a password manager or an encrypted drive, and type `copied`: they are deleted from the machine.
+- **Main machines serve people**, and **workers do the work**: they run the sessions and the agents' programs. Grow
+  each by itself.
+- **Nothing that matters is on a machine.** What is kept is in the managed databases and the storage. A machine that is
+  lost is replaced by another, which starts from the store and joins by itself.
+- **The controllers have a database server of their own**: it holds the key that lets machines into the deployment. Only
+  the main machines reach any database, and workers none.
+- **The store** is the cloud's own secret store. Each machine reads it with its own cloud identity: a worker its own part
+  alone. No credential is typed anywhere.
+- **Databases are backed up each day by the cloud**, and kept for seven days or more.
 
-The recipe doesn't run this itself, on purpose: run by a recipe, the keys would be written where its output goes, a
-log the cloud keeps. Run by you, they go to you alone. Once a year the deployment's signing certificate is renewed with
-them; lost, the deployment can admit no node once that certificate ends.
+## Making it
 
-## Workers
+1. **Apply the recipe**, with your domain and your email. Each recipe's page has the commands.
 
-- **Within 5 minutes of the deployment being made, the machine fills the store**: where the controller is, the
-  roots' certificates, and for each kind the workers run a join key and what its node here is started with. Again every 7 days, with join keys that last 30, so that
-  a worker made later still joins. Until then, the workers wait.
-- **Workers need a licence.** Without one a deployment is free for 3 users, one api node, one runtime and one sandbox,
-  which the machine runs already: a worker's nodes wait until a licence lets them in. The operator's page **Licence**
-  shows what to send us, at [support@decentai.io](mailto:support@decentai.io).
-- **To change their number, run the recipe again** with another number: a stack update, a new deployment of the
-  Bicep file, or `terraform apply`.
+2. **Point the domain** at the address of the output `point_the_domain`. Where you name a zone of the same cloud that
+   holds the domain, the recipe does it.
+
+3. **Open a shell on any one main machine**, with the output `connect`, a few minutes later, and run:
+
+   ```sh
+   sudo decentai-deploy
+   ```
+
+   It asks for a passphrase, makes the deployment, and prints the root user's code: open `https://<your domain>` and sign
+   in with your email and that code, which sets your password. It then shows the private keys of the deployment's two
+   roots, encrypted under your passphrase. Copy them to a password manager or an encrypted drive, and type `copied`: they
+   are deleted from the machine.
+
+The other machines join by themselves within a few minutes.
+
+The recipe doesn't do step 3 by itself, on purpose: the keys would be written to a log that the cloud keeps. Run by you,
+they go to you alone. Once a year the deployment's signing certificate is renewed with them. Without them, no machine can
+join once that certificate ends.
+
+## Its settings
+
+These are the same on each cloud. What is a cloud's own is on its page.
+
+| Variable | Is | Unless said |
+|---|---|---|
+| `domain` | where people reach DecentAI, such as `ai.example.com` | |
+| `email` | the root user's email, which Let's Encrypt is given too | |
+| `dns_zone` | a DNS zone of the same cloud that holds the domain | none: you point it |
+| `name` | the start of every name that the recipe makes | `decentai` |
+| `main_machines`, `worker_machines` | how many of each | 1 and 1 |
+| `main_machine_type`, `worker_machine_type` | their types: 4 GB of memory at least, Intel, AMD or ARM | 2 CPU cores and 8 GB |
+| `worker_kinds` | what each worker runs | `["runtime", "sandbox"]` |
+| `decentai_version` | the version that a machine is made with | `1.0.0` |
+| `api_variables` | more variables of the api nodes, such as the server that sends mail: `{ API_MAIL_SERVER = "smtp.example.com:587", API_MAIL_FROM = "DecentAI <no-reply@example.com>", API_MAIL_USERNAME = "…", API_MAIL_PASSWORD = "…" }` | none: no mail is sent |
+| `protect` | keeps the databases and the files from being deleted | `true` |
+
+**Without a licence** a deployment is free for 3 users, one api node, one runtime and one sandbox: one main machine and one
+worker. A licence lets in more: until then, a further machine's nodes wait. The operator's page **Licence** shows what to
+send us, at [support@decentai.io](mailto:support@decentai.io).
+
+## Changing it
+
+- **More or fewer machines**: apply the recipe with other numbers.
+- **Another type of machine** holds for machines made later. Delete the running ones one at a time, and each is replaced.
+- **A variable of a node**, such as a proxy: change the item `config-<kind>` in the store, and start the nodes of that kind
+  again: `sudo docker restart decentai-<kind>`, on each machine.
 
 ## Upgrading
 
-Each machine is upgraded on itself:
+On each machine, one at a time:
 
 ```sh
 curl -fsSL https://decentai.io/install.sh | sudo DECENTAI_VERSION=<version> sh
 sudo decentai upgrade ghcr.io/decentai-io/decentai:<version>
 ```
 
-The recipe's version is what is installed when a machine is made, and nothing more.
+Then apply the recipe with the new `decentai_version`, for the machines made later.
 
 ## Deleting
 
-Deleting what the recipe made (the stack, the resource group, `terraform destroy`) deletes the machines, their disks,
-which hold all the deployment's data, the network and the store. Nothing is kept.
-
-## What it costs
-
-The cloud's own prices for what the recipe makes: the machines, their disks, their public addresses, and the store.
-DecentAI itself is free within the free licence.
+Apply the recipe with `-var protect=false` first, and then `terraform destroy`. It deletes the machines, the databases and
+every file. Nothing is kept.

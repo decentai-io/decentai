@@ -1,5 +1,6 @@
-# What Terraform keeps of a deployment: its state holds names and addresses, and is the operator's alone.
+# What Terraform keeps of a deployment: its state holds the databases' passwords, and is the operator's alone.
 .terraform/
+.terraform.lock.hcl
 *.tfstate
 *.tfstate.*
 *.tfvars

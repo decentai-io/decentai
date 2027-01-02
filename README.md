@@ -23,8 +23,12 @@ kinds, a root user and an operator with your email, and the address at your doma
 to you, encrypted under a passphrase of yours, and deleted from the machine. More machines join with one line each,
 which the operator's page shows, or from your cloud's secret store.
 
-**In a cloud**: a [recipe for AWS, Azure or Google Cloud](cloud/README.md) makes the machines, their network
-and a secret store for workers; one command on the machine then makes the deployment.
+**In a cloud, for an organization**: [the cloud recipe](cloud/README.md), in Terraform, the same on AWS, Azure and Google
+Cloud. As many machines as you need stand behind a load balancer, and everything is kept in the cloud's own managed
+databases and storage.
+
+**In a cloud, on one machine**: [the small recipe](cloud/small/README.md), for one person or a small team, with everything
+kept on that machine's disk.
 
 **[The install guide](https://decentai.io/install)**: one machine, more machines, AWS, Azure and Google Cloud, a
 machine behind a router, and every setting of each kind of node.

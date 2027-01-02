@@ -3,10 +3,9 @@ variable "project_id" {
   type        = string
 }
 
-variable "zone" {
-  description = "Where the machines run, such as europe-west1-b. Its region is the zone's name without its last part."
+variable "region" {
+  description = "Where everything runs, such as europe-west1."
   type        = string
-  default     = "europe-west1-b"
 }
 
 variable "name" {
@@ -14,13 +13,13 @@ variable "name" {
   type        = string
   default     = "decentai"
   validation {
-    condition     = can(regex("^[a-z][a-z0-9-]{0,18}[a-z0-9]$", var.name))
-    error_message = "A name is 2 to 20 lower-case letters, digits and dashes, starting with a letter."
+    condition     = can(regex("^[a-z][a-z0-9-]{0,14}[a-z0-9]$", var.name))
+    error_message = "A name is 2 to 16 lower-case letters, digits and dashes, starting with a letter."
   }
 }
 
 variable "domain" {
-  description = "Where people reach DecentAI, such as ai.example.com. It points at the machine's address, which the outputs give, unless the Cloud DNS zone below holds it."
+  description = "Where people reach DecentAI, such as ai.example.com. It points at the load balancer's address, which the outputs give, unless the zone below holds it."
   type        = string
   validation {
     condition     = can(regex("^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\\.)+[a-z]{2,63}$", var.domain))
@@ -38,13 +37,13 @@ variable "email" {
 }
 
 variable "dns_zone" {
-  description = "A Cloud DNS managed zone of the project that holds the domain, which is then pointed at the machine. Empty, you point it."
+  description = "The name of a Cloud DNS managed zone of the project that holds the domain, which is then pointed at the load balancer. Empty, you point it."
   type        = string
   default     = ""
 }
 
 variable "decentai_version" {
-  description = "The version installed when the machines are made. A machine is upgraded on itself later, with install.sh and `decentai upgrade`."
+  description = "The version that a machine is made with. A machine that runs is upgraded on itself."
   type        = string
   default     = "1.0.0"
   validation {
@@ -53,48 +52,40 @@ variable "decentai_version" {
   }
 }
 
-variable "machine_type" {
-  description = "The machine runs every kind of node: 8 GB of memory at least. t2a is ARM (Ampere), in a few regions only."
+variable "main_machines" {
+  description = "Machines that serve people: each runs a controller, a monitor, an api node and an edge. Without a licence a deployment runs one api node: the second machine's waits until a licence lets it in."
+  type        = number
+  default     = 1
+  validation {
+    condition     = var.main_machines >= 1 && var.main_machines <= 100 && floor(var.main_machines) == var.main_machines
+    error_message = "From 1 to 100."
+  }
+}
+
+variable "main_machine_type" {
+  description = "Each main machine's type: 4 GB of memory at least. ARM works too, such as c4a-standard-2."
   type        = string
   default     = "e2-standard-2"
-  validation {
-    condition     = contains(["e2-standard-2", "e2-standard-4", "e2-standard-8", "n2d-standard-2", "n2d-standard-4", "n2d-standard-8", "t2a-standard-2", "t2a-standard-4", "t2a-standard-8"], var.machine_type)
-    error_message = "One of e2-standard-2, -4, -8; n2d-standard-2, -4, -8; t2a-standard-2, -4, -8."
-  }
 }
 
-variable "disk_size" {
-  description = "The machine's disk, in GB, which holds the database and every node's data."
+variable "worker_machines" {
+  description = "Machines that do the work: each runs a runtime and a sandbox. Without a licence a deployment runs one of each."
   type        = number
-  default     = 40
+  default     = 1
   validation {
-    condition     = var.disk_size >= 20 && var.disk_size <= 2000
-    error_message = "From 20 to 2000 GB."
-  }
-}
-
-variable "workers" {
-  description = "Machines that add runtimes and sandboxes. Without a licence a deployment runs one node of each kind, which the machine runs already: a worker's nodes are kept out until a licence lets them in."
-  type        = number
-  default     = 0
-  validation {
-    condition     = var.workers >= 0 && var.workers <= 100 && floor(var.workers) == var.workers
-    error_message = "From 0 to 100."
+    condition     = var.worker_machines >= 0 && var.worker_machines <= 1000 && floor(var.worker_machines) == var.worker_machines
+    error_message = "From 0 to 1000."
   }
 }
 
 variable "worker_machine_type" {
-  description = "Each worker's type. t2a is ARM (Ampere), in a few regions only."
+  description = "Each worker's type: 4 GB of memory at least. ARM works too, such as c4a-standard-2."
   type        = string
   default     = "e2-standard-2"
-  validation {
-    condition     = contains(["e2-standard-2", "e2-standard-4", "e2-standard-8", "n2d-standard-2", "n2d-standard-4", "n2d-standard-8", "t2a-standard-2", "t2a-standard-4", "t2a-standard-8"], var.worker_machine_type)
-    error_message = "One of e2-standard-2, -4, -8; n2d-standard-2, -4, -8; t2a-standard-2, -4, -8."
-  }
 }
 
 variable "worker_kinds" {
-  description = "The nodes each worker runs."
+  description = "The nodes that each worker runs."
   type        = list(string)
   default     = ["runtime", "sandbox"]
   validation {
@@ -103,8 +94,15 @@ variable "worker_kinds" {
   }
 }
 
-variable "ssh_source_ranges" {
-  description = "Where SSH may come from. Google's own range for IAP, which `gcloud compute ssh --tunnel-through-iap` and the console's SSH come through, unless you say otherwise."
-  type        = list(string)
-  default     = ["35.235.240.0/20"]
+variable "api_variables" {
+  description = "More variables of the api nodes, read when the deployment is made, such as the server that sends mail: API_MAIL_SERVER, API_MAIL_FROM, API_MAIL_USERNAME, API_MAIL_PASSWORD."
+  type        = map(string)
+  default     = {}
+  sensitive   = true
+}
+
+variable "protect" {
+  description = "Keeps the databases and the files from being deleted. To delete everything, apply with false first, and then destroy."
+  type        = bool
+  default     = true
 }
